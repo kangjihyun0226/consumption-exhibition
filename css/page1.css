@@ -1,0 +1,3 @@
+/* page1.css — 잔상존 전용 */
+.zone-label { position: fixed; left: 28px; bottom: 22px; z-index: 10; font-size: 11px; letter-spacing: .35em; opacity: .22; pointer-events: none; }
+/* 캡션을 숨기려면: .zone-label { display: none; } */

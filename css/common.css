@@ -1,0 +1,29 @@
+/* common.css — 공통 스타일 / 네비게이션 / 페이지 전환 */
+:root { --nav-top: 50%; --nav-edge: 14px; --nav-idle: .28; --nav-hover: .95; --tr: 700ms; }
+html, body { margin: 0; height: 100%; background: #02030a; overflow: hidden; color: #c8d4ff;
+  font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif; }
+canvas { display: block; position: fixed; inset: 0; transition: opacity var(--tr) ease, filter var(--tr) ease; }
+body.entering canvas, body.leaving canvas { opacity: 0; filter: blur(10px); }
+
+/* 빛이 이동하는 듯한 전환 */
+.veil { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.veil::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 60%; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(130,160,255,.18), transparent); transform: translateX(-100%); }
+body.leaving[data-dir="right"] .veil::before { animation: sweepR var(--tr) ease-in-out forwards; }
+body.leaving[data-dir="left"]  .veil::before { animation: sweepL var(--tr) ease-in-out forwards; }
+@keyframes sweepR { 0% { transform: translateX(-100%); opacity: 0 } 50% { opacity: 1 } 100% { transform: translateX(170%); opacity: 0 } }
+@keyframes sweepL { 0% { transform: translateX(170%); opacity: 0 } 50% { opacity: 1 } 100% { transform: translateX(-100%); opacity: 0 } }
+
+/* 네비게이션 버튼 (얇은 선, 낮은 투명도) */
+.nav { position: fixed; top: var(--nav-top); transform: translateY(-50%); z-index: 20; width: 84px; height: 180px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  color: #cfdcff; text-decoration: none; opacity: var(--nav-idle); transition: opacity .4s ease; outline: none; }
+.nav-next { right: var(--nav-edge); } .nav-prev { left: var(--nav-edge); }
+.nav svg { width: 22px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1; transition: transform .4s ease; }
+.nav-prev svg { transform: scaleX(-1); }
+.nav .label { font-size: 11px; letter-spacing: .3em; opacity: 0; transition: opacity .4s ease; }
+.nav:hover, .nav:focus-visible { opacity: var(--nav-hover); }
+.nav-next:hover svg, .nav-next:focus-visible svg { transform: translateX(5px) scale(1.12); }
+.nav-prev:hover svg, .nav-prev:focus-visible svg { transform: scaleX(-1) translateX(5px) scale(1.12); }
+.nav:hover .label, .nav:focus-visible .label { opacity: .8; }
+.nav:focus-visible svg { filter: drop-shadow(0 0 4px rgba(160,185,255,.8)); }
