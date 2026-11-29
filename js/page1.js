@@ -69,8 +69,20 @@ function updateObjects(dt, t) {
       (noise(o.i * 7.7 + 100, t * 0.1 * d.speed) - 0.5) * 2 * fr +
       Math.sin(t * 0.7 * d.speed + o.ph) * fr * 0.5;
     const R = (C1.ringMin + (C1.ringMax - C1.ringMin) * o.slot) * rm;
-    const tx = sm.x + Math.cos(a) * rx * R + nx,
+    let tx = sm.x + Math.cos(a) * rx * R + nx,
       ty = sm.y + Math.sin(a) * ry * R + ny;
+    const fromMouseX = tx - sm.x,
+      fromMouseY = ty - sm.y,
+      fromMouse = Math.hypot(fromMouseX, fromMouseY),
+      attractRadius = H * C1.mouseAttractRadius;
+    if (fromMouse < attractRadius) {
+      const influence =
+        C1.mouseAttract *
+        (1 - fromMouse / attractRadius) *
+        (1 - fromMouse / attractRadius);
+      tx -= fromMouseX * influence;
+      ty -= fromMouseY * influence;
+    }
     const f = Ex.k(C1.follow * d.speed * (1 - 0.5 * speedN), dt);
     o.vx = (tx - o.x) * f;
     o.vy = (ty - o.y) * f;
