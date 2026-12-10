@@ -24,8 +24,8 @@ VS Code → `파일 > 폴더 열기` → `consumption-exhibition` 선택.
 - 키보드 `→` `←` 키, 또는 Tab 으로 버튼 포커스 후 Enter
 
 ## 5. 상품 이미지 교체
-투명 배경 PNG 를 `assets/objects/` 에 같은 이름으로 넣으면 자동 교체 (예: `sneaker.png`).
-파일이 없거나 로딩 실패 시 임시 도형이 표시됩니다. 이름을 바꾸려면 `config.js` 의 `src` 수정.
+투명 배경 PNG 를 `assets/objects/` 에 넣고, `config.js` 의 상품 설정에 `src` 를 지정합니다
+(예: `{ src: 'assets/objects/신발.png' }`). 파일이 없거나 로딩 실패 시 임시 도형이 표시됩니다.
 
 ## 6. 상품 추가
 `config.js` 의 `objects` 배열에 한 줄 추가:
