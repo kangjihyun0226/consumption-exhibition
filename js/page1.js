@@ -52,13 +52,13 @@ function buildObjects() {
   drawOrder = objs.slice().sort((a, b) => a.d.size - b.d.size);
 }
 
-function updateObjects(dt, t) {
+function updateObjects(dt, t, target) {
   const W = width,
     H = height,
     sc = H / 1080,
     rm = 1 + speedN * C1.speedInfluence,
-    rx = W * 0.46,
-    ry = H * 0.42;
+    rx = target.isPerson ? Math.max(target.width * 0.65, H * 0.12) : W * 0.46,
+    ry = target.isPerson ? Math.max(target.height * 0.65, H * 0.12) : H * 0.42;
   for (const o of objs) {
     const d = o.d,
       sz = d.size * H;
@@ -90,12 +90,28 @@ function updateObjects(dt, t) {
     o.y += o.vy;
     const dx = o.x - sm.x,
       dy = o.y - sm.y,
-      dd = Math.hypot(dx, dy) || 1,
-      minD = C1.mouseClear * sc + sz * 0.5;
-    if (dd < minD) {
-      const p = (minD - dd) * 0.2;
-      o.x += (dx / dd) * p;
-      o.y += (dy / dd) * p;
+      dd = Math.hypot(dx, dy);
+    if (target.isPerson) {
+      const gap = Math.max(40 * sc, H * 0.06),
+        safeX = target.width * 0.5 + sz * 0.5 + gap,
+        safeY = target.height * 0.5 + sz * 0.5 + gap,
+        a = dd ? Math.atan2(dy, dx) : o.a0,
+        ca = Math.cos(a),
+        sa = Math.sin(a),
+        edge = 1 / Math.sqrt((ca / safeX) ** 2 + (sa / safeY) ** 2);
+      if (dd < edge) {
+        const p = (edge - dd) * 0.2;
+        o.x += ca * p;
+        o.y += sa * p;
+      }
+    } else {
+      const minD = C1.mouseClear * sc + sz * 0.5;
+      if (dd < minD) {
+        const p = (minD - dd) * 0.2,
+          safeD = dd || 1;
+        o.x += (dx / safeD) * p;
+        o.y += (dy / safeD) * p;
+      }
     }
   }
   for (let i = 0; i < objs.length; i++)
@@ -131,9 +147,9 @@ function draw() {
     t = now / 1000,
     W = width,
     H = height,
-    M = Ex.mouse;
-  const mx = M.moved ? M.x : W / 2,
-    my = M.moved ? M.y : H / 2,
+    M = Ex.getTarget();
+  const mx = M.x,
+    my = M.y,
     ks = Ex.k(C1.mouseSmooth, dt);
   sm.x += (mx - sm.x) * ks;
   sm.y += (my - sm.y) * ks;
@@ -150,12 +166,19 @@ function draw() {
     H * 0.5 + (sm.y - H * 0.5) * 0.3,
   );
   Ex.drawStars(ctx, t);
-  Ex.drawAura(ctx, sm.x, sm.y, H * 0.28, C1.auraAlpha);
+  Ex.drawAura(
+    ctx,
+    sm.x,
+    sm.y,
+    M.isPerson ? Math.max(M.height * 0.48, H * 0.08) : H * 0.28,
+    C1.auraAlpha,
+  );
   if (M.moved) trail.add(sm.x, sm.y, now, C1.trail.minDistance);
   trail.draw(ctx, now, C1.trail);
+  Ex.drawPerson(ctx);
 
   if (Ex.ready && objs.length) {
-    updateObjects(dt, t);
+    updateObjects(dt, t, M);
     for (const o of drawOrder) {
       const d = o.d,
         it = Ex.intro(o.order);

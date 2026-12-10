@@ -28,20 +28,21 @@ function buildObjects() {
 
 function draw() {
   const ctx = Ex.ctx; Ex.tick();
-  const dt = Ex.dt, now = Ex.now, t = now / 1000, W = width, H = height, sc = H / 1080, M = Ex.mouse;
+  const dt = Ex.dt, now = Ex.now, t = now / 1000, W = width, H = height, sc = H / 1080, M = Ex.getTarget();
 
   // 마우스 X → 0~1 진행도 (처음엔 모든 상품이 보이도록, 마우스가 움직이기 시작한 후부터 반응)
   if (!armed && M.moved && M.travel > C2.armDistance) armed = true;
   prog += ((armed ? Ex.clamp(M.x / W, 0, 1) : 0) - prog) * Ex.k(C2.progressEase, dt);
-  const mx = M.moved ? M.x : W / 2, my = M.moved ? M.y : H / 2, ks = Ex.k(0.12, dt);
+  const mx = M.isPerson || M.moved ? M.x : W / 2, my = M.isPerson || M.moved ? M.y : H / 2, ks = Ex.k(0.12, dt);
   sm.x += (mx - sm.x) * ks; sm.y += (my - sm.y) * ks;
 
   Ex.drawBackground(ctx);
-  Ex.drawOrbits(ctx, t, W * 0.5, H * 0.5);
+  Ex.drawOrbits(ctx, t, sm.x, sm.y);
   Ex.drawStars(ctx, t);
-  Ex.drawAura(ctx, sm.x, sm.y, H * 0.16, 0.12);
+  Ex.drawAura(ctx, sm.x, sm.y, M.isPerson ? Math.max(M.height * 0.3, H * 0.06) : H * 0.16, 0.12);
   if (M.moved) trail.add(sm.x, sm.y, now, C2.trail.minDistance);
   trail.draw(ctx, now, C2.trail);
+  Ex.drawPerson(ctx);
 
   if (Ex.ready && objs.length) {
     const kv = Ex.k(V.speed, dt), kr = Ex.k(V.restoreSpeed, dt);
@@ -57,8 +58,28 @@ function draw() {
       const pull = C2.follow.pull * (0.6 + 0.5 * d.speed) * (1 - 0.4 * o.z);
       const f = Ex.k(C2.follow.ease * d.speed, dt);
       o.px += (hx + (sm.x - hx) * pull - o.px) * f; o.py += (hy + (sm.y - hy) * pull - o.py) * f;
-      const dx = o.px - sm.x, dy = o.py - sm.y, dd = Math.hypot(dx, dy) || 1, minD = C2.follow.mouseClear * sc + sz * 0.5;
-      if (dd < minD) { const q = (minD - dd) * 0.2; o.px += dx / dd * q; o.py += dy / dd * q; }
+      const dx = o.px - sm.x, dy = o.py - sm.y, dd = Math.hypot(dx, dy);
+      if (M.isPerson) {
+        const gap = Math.max(40 * sc, H * 0.06),
+          safeX = M.width * 0.5 + sz * 0.5 + gap,
+          safeY = M.height * 0.5 + sz * 0.5 + gap,
+          a = dd ? Math.atan2(dy, dx) : o.ph,
+          ca = Math.cos(a),
+          sa = Math.sin(a),
+          edge = 1 / Math.sqrt((ca / safeX) ** 2 + (sa / safeY) ** 2);
+        if (dd < edge) {
+          const q = (edge - dd) * 0.2;
+          o.px += ca * q;
+          o.py += sa * q;
+        }
+      } else {
+        const minD = C2.follow.mouseClear * sc + sz * 0.5;
+        if (dd < minD) {
+          const q = (minD - dd) * 0.2, safeD = dd || 1;
+          o.px += dx / safeD * q;
+          o.py += dy / safeD * q;
+        }
+      }
       const x = o.px + v * V.drift * sc * (0.5 + o.z), y = o.py - v * V.drift * sc * 0.4;
       const rot = d.rotation * Math.PI / 180 + Math.sin(t * d.rotationSpeed + o.ph) * d.sway * Math.PI / 180;
       const alpha = d.opacity * (0.6 + 0.4 * o.z) * it * vis, blur = Math.min(2, v * V.blurMax);

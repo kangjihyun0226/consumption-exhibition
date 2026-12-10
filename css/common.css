@@ -4,6 +4,14 @@ html, body { margin: 0; height: 100%; background: #02030a; overflow: hidden; col
   font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif; }
 canvas { display: block; position: fixed; inset: 0; transition: opacity var(--tr) ease, filter var(--tr) ease; }
 body.entering canvas, body.leaving canvas { opacity: 0; filter: blur(10px); }
+.person-camera-feed { position: fixed; left: -2px; top: -2px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.tracking-controls { position: fixed; left: 18px; bottom: 18px; z-index: 25; display: flex; align-items: center; gap: 12px;
+  max-width: calc(100vw - 36px); color: #c8d4ff; font-size: 12px; }
+.tracking-button { flex: 0 0 auto; border: 1px solid rgba(200,215,255,.48); border-radius: 2px; padding: 9px 12px;
+  background: rgba(2,3,10,.78); color: inherit; font: inherit; cursor: pointer; }
+.tracking-button:hover, .tracking-button:focus-visible { border-color: rgba(210,225,255,.9); outline: none; }
+.tracking-button:disabled { opacity: .6; cursor: wait; }
+.tracking-status { padding: 7px 9px; background: rgba(2,3,10,.64); line-height: 1.4; }
 
 /* 빛이 이동하는 듯한 전환 */
 .veil { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }

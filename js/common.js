@@ -10,6 +10,18 @@
   Ex.rgba = (a) => 'rgba(' + C.light.r + ',' + C.light.g + ',' + C.light.b + ',' + a + ')';
   Ex.sprites = []; Ex.ready = false; Ex.dt = 16.7; Ex.now = 0; Ex.t0 = 0;
   Ex.mouse = { x: 0, y: 0, moved: false, fx: null, fy: null, travel: 0 };
+  let MASK_W = 240;
+  const MASK_H = 180, MASK_STEP = 3;
+  const person = Ex.person = {
+    tracking: false, detected: false, dots: [], x: window.innerWidth / 2,
+    y: window.innerHeight / 2, width: 0, height: 0, travel: 0,
+    originX: null, originY: null, video: null, stream: null,
+    segmenter: null, frameRequest: 0, maskCanvas: document.createElement('canvas'),
+    maskCtx: null, controls: null, status: null, button: null
+  };
+  person.maskCanvas.width = MASK_W;
+  person.maskCanvas.height = MASK_H;
+  person.maskCtx = person.maskCanvas.getContext('2d', { willReadFrequently: true });
 
   /* 마우스 추적 (리스너는 한 번만 등록) */
   if (!window.__exInit) {
@@ -21,6 +33,189 @@
       m.travel = Math.hypot(m.x - m.fx, m.y - m.fy);
     }, { passive: true });
   }
+
+  function setPersonStatus(message) {
+    if (person.status) person.status.textContent = message;
+  }
+
+  function loadSegmentationLibrary() {
+    if (window.SelfieSegmentation) return Promise.resolve();
+    if (window.__exSegmentationLibrary) return window.__exSegmentationLibrary;
+    window.__exSegmentationLibrary = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js';
+      script.onload = resolve;
+      script.onerror = () => {
+        window.__exSegmentationLibrary = null;
+        reject(new Error('사람 인식 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));
+      };
+      document.head.appendChild(script);
+    });
+    return window.__exSegmentationLibrary;
+  }
+
+  function maskToScreen(x, y) {
+    const scaleX = window.innerWidth / MASK_W;
+    const scaleY = window.innerHeight / MASK_H;
+    return { x: window.innerWidth - x * scaleX, y: y * scaleY };
+  }
+
+  function handleSegmentationResults(results) {
+    const ctx = person.maskCtx;
+    ctx.clearRect(0, 0, MASK_W, MASK_H);
+    ctx.drawImage(results.segmentationMask, 0, 0, MASK_W, MASK_H);
+    const pixels = ctx.getImageData(0, 0, MASK_W, MASK_H).data;
+    const dots = [];
+    let minX = MASK_W, minY = MASK_H, maxX = -1, maxY = -1;
+    for (let y = 0; y < MASK_H; y += MASK_STEP) {
+      for (let x = 0; x < MASK_W; x += MASK_STEP) {
+        const i = (y * MASK_W + x) * 4;
+        const confidence = Math.min(pixels[i + 3], Math.max(pixels[i], pixels[i + 1], pixels[i + 2]));
+        if (confidence < 96) continue;
+        dots.push(x + MASK_STEP / 2, y + MASK_STEP / 2, confidence / 255);
+        minX = Math.min(minX, x); minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      }
+    }
+    person.dots = dots;
+    const detected = dots.length > 30;
+    if (detected) {
+      const center = maskToScreen((minX + maxX) / 2, (minY + maxY) / 2);
+      const topLeft = maskToScreen(maxX, minY);
+      const bottomRight = maskToScreen(minX, maxY);
+      person.x = center.x;
+      person.y = center.y;
+      person.width = Math.abs(bottomRight.x - topLeft.x);
+      person.height = Math.abs(bottomRight.y - topLeft.y);
+      if (person.originX === null) {
+        person.originX = person.x;
+        person.originY = person.y;
+      }
+      person.travel = Math.hypot(person.x - person.originX, person.y - person.originY);
+    }
+    if (person.detected !== detected) {
+      person.detected = detected;
+      setPersonStatus(detected ? '사람 인식 중 · 카메라 영상은 화면에 표시되지 않습니다' : '사람을 찾는 중…');
+    }
+  }
+
+  async function processSegmentationFrame() {
+    if (!person.tracking || !person.video || !person.segmenter) return;
+    try {
+      if (person.video.readyState >= 2) await person.segmenter.send({ image: person.video });
+    } catch (error) {
+      console.error('사람 인식 중 오류가 발생했습니다.', error);
+      stopPersonTracking();
+      setPersonStatus('사람 인식에 실패했습니다. 카메라를 다시 시작해 주세요.');
+      return;
+    }
+    if (person.tracking) person.frameRequest = requestAnimationFrame(processSegmentationFrame);
+  }
+
+  function stopPersonTracking() {
+    person.tracking = false;
+    person.detected = false;
+    person.dots = [];
+    person.originX = person.originY = null;
+    if (person.frameRequest) cancelAnimationFrame(person.frameRequest);
+    person.frameRequest = 0;
+    if (person.stream) person.stream.getTracks().forEach((track) => track.stop());
+    person.stream = null;
+    if (person.video) {
+      person.video.srcObject = null;
+      person.video.remove();
+    }
+    person.video = null;
+    if (person.segmenter) {
+      const segmenter = person.segmenter;
+      person.segmenter = null;
+      Promise.resolve(segmenter.close()).catch((error) => console.error('사람 인식 모델을 종료하지 못했습니다.', error));
+    }
+    if (person.button) {
+      person.button.disabled = false;
+      person.button.textContent = '사람 인식 시작';
+      person.button.setAttribute('aria-pressed', 'false');
+    }
+    setPersonStatus('마우스로 제어 중');
+  }
+
+  async function startPersonTracking() {
+    if (person.tracking || (person.button && person.button.disabled)) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setPersonStatus('웹캠은 HTTPS 또는 localhost 환경에서 사용할 수 있습니다.');
+      return;
+    }
+    person.button.disabled = true;
+    setPersonStatus('카메라 권한을 기다리는 중…');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: 'user',
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          aspectRatio: { ideal: window.innerWidth / window.innerHeight }
+        }
+      });
+      person.stream = stream;
+      const video = document.createElement('video');
+      video.className = 'person-camera-feed';
+      video.autoplay = true;
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      document.body.appendChild(video);
+      person.video = video;
+      await video.play();
+      if (video.videoWidth && video.videoHeight) {
+        MASK_W = Math.max(MASK_STEP, Math.round(MASK_H * video.videoWidth / video.videoHeight));
+        person.maskCanvas.width = MASK_W;
+      }
+      setPersonStatus('사람 인식 모델을 불러오는 중…');
+      await loadSegmentationLibrary();
+      const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/';
+      const segmenter = new window.SelfieSegmentation({ locateFile: (file) => base + file });
+      person.segmenter = segmenter;
+      segmenter.setOptions({ modelSelection: 1 });
+      segmenter.onResults(handleSegmentationResults);
+      person.tracking = true;
+      person.button.textContent = '사람 인식 끄기';
+      person.button.setAttribute('aria-pressed', 'true');
+      setPersonStatus('사람을 찾는 중…');
+      await processSegmentationFrame();
+      if (person.tracking) person.button.disabled = false;
+    } catch (error) {
+      console.error('사람 인식을 시작하지 못했습니다.', error);
+      stopPersonTracking();
+      if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+        setPersonStatus('카메라 권한이 필요합니다. 브라우저의 카메라 설정을 확인해 주세요.');
+      } else if (error.name === 'NotReadableError') {
+        setPersonStatus('카메라를 사용할 수 없습니다. 다른 앱에서 사용 중인지 확인해 주세요.');
+      } else if (error.name === 'NotFoundError') {
+        setPersonStatus('사용 가능한 카메라를 찾지 못했습니다.');
+      } else {
+        setPersonStatus(error.message || '사람 인식을 시작하지 못했습니다.');
+      }
+    }
+  }
+
+  window.addEventListener('pagehide', stopPersonTracking);
+
+  Ex.getTarget = function () {
+    if (person.tracking) {
+      return {
+        x: person.x, y: person.y, moved: person.detected,
+        travel: person.travel, isPerson: true,
+        width: person.width, height: person.height
+      };
+    }
+    const m = Ex.mouse;
+    return {
+      x: m.moved ? m.x : window.innerWidth / 2,
+      y: m.moved ? m.y : window.innerHeight / 2,
+      moved: m.moved, travel: m.travel, isPerson: false, width: 0, height: 0
+    };
+  };
 
   /* ---------- 임시 도형 (이미지 로딩 실패 시) : 200x200 좌표계 ---------- */
   function rr(c, x, y, w, h, r) {
@@ -143,7 +338,32 @@
   Ex.intro = function (order) { return Ex.smooth((Ex.now - Ex.t0 - C.intro.delay - order * C.intro.stagger) / C.intro.duration); };
 
   /* ---------- 배경 요소 ---------- */
-  Ex.drawBackground = function (ctx) { ctx.globalAlpha = 1; ctx.drawImage(bg, 0, 0, width, height); };
+  Ex.drawBackground = function (ctx) {
+    ctx.globalAlpha = 1;
+    if (person.tracking) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, width, height);
+    } else {
+      ctx.drawImage(bg, 0, 0, width, height);
+    }
+  };
+  Ex.drawPerson = function (ctx) {
+    if (!person.tracking || !person.detected) return;
+    const scaleX = width / MASK_W;
+    const scaleY = height / MASK_H;
+    const dotRadius = Math.max(1, MASK_STEP * Math.min(scaleX, scaleY) * 0.32);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < person.dots.length; i += 3) {
+      const x = width - person.dots[i] * scaleX;
+      const y = person.dots[i + 1] * scaleY;
+      ctx.fillStyle = 'rgba(190,215,255,' + (0.25 + person.dots[i + 2] * 0.72) + ')';
+      ctx.beginPath();
+      ctx.arc(x, y, dotRadius, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
   Ex.drawStars = function (ctx, t) {
     const W = width, H = height; ctx.fillStyle = Ex.rgba(1);
     for (let i = 0; i < stars.length; i++) {
@@ -234,6 +454,30 @@
     r.setProperty('--nav-top', n.top); r.setProperty('--nav-edge', n.edge);
     r.setProperty('--nav-idle', n.idleOpacity); r.setProperty('--nav-hover', n.hoverOpacity);
     r.setProperty('--tr', C.transition.ms + 'ms');
+    if (!person.controls) {
+      const controls = document.createElement('section');
+      controls.className = 'tracking-controls';
+      controls.setAttribute('aria-label', '사람 인식 설정');
+      const button = document.createElement('button');
+      button.className = 'tracking-button';
+      button.type = 'button';
+      button.textContent = '사람 인식 시작';
+      button.setAttribute('aria-pressed', 'false');
+      const status = document.createElement('span');
+      status.className = 'tracking-status';
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      status.textContent = '마우스로 제어 중';
+      button.addEventListener('click', () => {
+        if (person.tracking) stopPersonTracking();
+        else startPersonTracking();
+      });
+      controls.append(button, status);
+      document.body.appendChild(controls);
+      person.controls = controls;
+      person.button = button;
+      person.status = status;
+    }
     if (window.__exUI) return; window.__exUI = true;
     document.querySelectorAll('a.nav').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); Ex.go(a.getAttribute('href')); }));
     window.addEventListener('keydown', (e) => {
