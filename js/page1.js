@@ -203,6 +203,7 @@ function draw() {
         CONFIG.glow,
       );
     }
+    Ex.drawSpriteOverlaps(ctx);
     ambient += dt;
     if (ambient > 140) {
       ambient = 0;

@@ -293,16 +293,90 @@
   };
 
   /* blur: 0~2 (단계 사이는 크로스페이드) */
-  Ex.drawSprite = function (ctx, i, x, y, size, rot, alpha, blur, glow) {
+  Ex.drawSprite = function (ctx, i, x, y, size, rot, alpha, blur, glow, register) {
     const s = Ex.sprites[i];
     if (!s || alpha <= 0.003) return;
     const D = size * s.scale, h = D / 2, lv = s.levels;
     const b = clamp(blur, 0, 2), i0 = Math.min(1, Math.floor(b)), f = b - i0;
+    if (register !== false) {
+      Ex._spriteFrame = Ex._spriteFrame || [];
+      Ex._spriteFrame.push({ i, x, y, size, rot, alpha, blur });
+    }
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
     ctx.globalAlpha = alpha * (1 - f); ctx.drawImage(lv[i0], -h, -h, D, D);
     if (f > 0.01) { ctx.globalAlpha = alpha * f; ctx.drawImage(lv[i0 + 1], -h, -h, D, D); }
     if (glow > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * glow * (1 - f * 0.6); ctx.drawImage(lv[2], -h, -h, D, D); }
     ctx.restore();
+  };
+
+  function drawSpriteForMask(ctx, sprite, x, y, size, rot, alpha) {
+    const s = Ex.sprites[sprite];
+    if (!s) return;
+    const D = size * s.scale, h = D / 2;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(s.levels[0], -h, -h, D, D);
+    ctx.restore();
+  }
+
+  function regionCanvas(w, h, dpr) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(w * dpr));
+    c.height = Math.max(1, Math.ceil(h * dpr));
+    const x = c.getContext('2d');
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { canvas: c, ctx: x };
+  }
+
+  Ex.drawSpriteOverlaps = function (ctx) {
+    const frame = Ex._spriteFrame || [];
+    if (frame.length < 2) return;
+    const dpr = Math.max(1, ctx.canvas.width / Math.max(1, window.innerWidth));
+    for (let a = 0; a < frame.length; a++) {
+      for (let b = a + 1; b < frame.length; b++) {
+        const qa = frame[a], qb = frame[b];
+        const ra = qa.size * 0.5, rb = qb.size * 0.5;
+        const left = Math.max(qa.x - ra, qb.x - rb);
+        const top = Math.max(qa.y - ra, qb.y - rb);
+        const right = Math.min(qa.x + ra, qb.x + rb);
+        const bottom = Math.min(qa.y + ra, qb.y + rb);
+        if (right <= left || bottom <= top) continue;
+
+        const pad = Math.min(10, Math.max(3, (ra + rb) * 0.025));
+        const rx = left - pad, ry = top - pad;
+        const rw = right - left + pad * 2, rh = bottom - top + pad * 2;
+        const temp = regionCanvas(rw, rh, dpr);
+        const mask = regionCanvas(rw, rh, dpr);
+        const result = regionCanvas(rw, rh, dpr);
+        temp.ctx.translate(-rx, -ry);
+        mask.ctx.translate(-rx, -ry);
+
+        drawSpriteForMask(temp.ctx, qa.i, qa.x, qa.y, qa.size, qa.rot, qa.alpha);
+        temp.ctx.globalCompositeOperation = ['multiply', 'overlay', 'screen', 'darken'][(qa.i + qb.i) % 4];
+        drawSpriteForMask(temp.ctx, qb.i, qb.x, qb.y, qb.size, qb.rot, qb.alpha);
+
+        drawSpriteForMask(mask.ctx, qa.i, qa.x, qa.y, qa.size, qa.rot, 1);
+        mask.ctx.globalCompositeOperation = 'source-in';
+        drawSpriteForMask(mask.ctx, qb.i, qb.x, qb.y, qb.size, qb.rot, 1);
+
+        result.ctx.clearRect(0, 0, rw, rh);
+        result.ctx.drawImage(temp.canvas, 0, 0, rw, rh);
+        const area = (right - left) * (bottom - top);
+        const minArea = Math.min(qa.size * qa.size, qb.size * qb.size);
+        const overlapRatio = Ex.smooth(clamp(area / minArea, 0, 1));
+        result.ctx.globalCompositeOperation = 'source-in';
+        result.ctx.globalAlpha = 0.26 + overlapRatio * 0.54;
+        result.ctx.drawImage(mask.canvas, 0, 0, rw, rh);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 0.96;
+        ctx.drawImage(result.canvas, rx, ry, rw, rh);
+        ctx.restore();
+      }
+    }
   };
 
   /* ---------- 캔버스 / 프레임 ---------- */
@@ -333,7 +407,7 @@
     buildBG(width, height);
   };
   Ex.resize = function () { buildBG(width, height); };
-  Ex.tick = function () { Ex.dt = Math.min(deltaTime || 16.7, 50); Ex.now = millis(); };
+  Ex.tick = function () { Ex._spriteFrame = []; Ex.dt = Math.min(deltaTime || 16.7, 50); Ex.now = millis(); };
   Ex.enter = function () { Ex.t0 = millis(); requestAnimationFrame(() => document.body.classList.remove('entering')); };
   Ex.intro = function (order) { return Ex.smooth((Ex.now - Ex.t0 - C.intro.delay - order * C.intro.stagger) / C.intro.duration); };
 

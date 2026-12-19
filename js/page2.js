@@ -84,7 +84,7 @@ function draw() {
       const rot = d.rotation * Math.PI / 180 + Math.sin(t * d.rotationSpeed + o.ph) * d.sway * Math.PI / 180;
       const alpha = d.opacity * (0.6 + 0.4 * o.z) * it * vis, blur = Math.min(2, v * V.blurMax);
       const size = sz * (1 - V.shrink * v) * (0.9 + 0.1 * it);
-      if (v > 0.02 && vis > 0.02) Ex.drawSprite(ctx, o.i, x - V.ghostDistance * sc * v * (0.6 + o.z), y, size, rot, alpha * V.ghostAlpha * Math.sin(Math.PI * v) * 2, blur, 0);
+      if (v > 0.02 && vis > 0.02) Ex.drawSprite(ctx, o.i, x - V.ghostDistance * sc * v * (0.6 + o.z), y, size, rot, alpha * V.ghostAlpha * Math.sin(Math.PI * v) * 2, blur, 0, false);
       Ex.drawSprite(ctx, o.i, x, y, size, rot, alpha, blur, CONFIG.glow * vis);
       const delta = prev - vis;
       if (Math.abs(delta) > 0.0008) {
@@ -93,6 +93,7 @@ function draw() {
           delta > 0 ? 0.3 + Math.random() * 0.9 : -(0.2 + Math.random() * 0.5), (Math.random() - 0.5) * 0.5 - 0.2, 1200 + Math.random() * 1000, 0.8 + Math.random() * 1.4);
       }
     }
+    Ex.drawSpriteOverlaps(ctx);
   }
   dust.draw(ctx, dt);
 }
